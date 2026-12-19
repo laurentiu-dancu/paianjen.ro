@@ -13,6 +13,39 @@ defmodule Paianjen.Listings.GroupPresenterTest do
     struct!(Listing, Map.merge(%{id: id, group_id: "g1", price: 100_000}, attrs))
   end
 
+  describe "shadow geography pin" do
+    test "exposes the shadow v2 pin from features JSONB" do
+      pin = %{
+        "display" => "Gheorgheni",
+        "centroid_lat" => 46.77083,
+        "centroid_lon" => 23.62365,
+        "radius68_km" => 0.58
+      }
+
+      listings = [
+        listing("l1", %{is_canonical: true, features: %{"shadow_geography_v2" => pin}}),
+        listing("l2", %{is_canonical: false, features: %{}})
+      ]
+
+      presenter = GroupPresenter.from_group(group(), listings)
+
+      assert [%{shadow_geography: ^pin}, %{shadow_geography: nil}] = presenter.listings
+    end
+
+    test "ignores malformed shadow pins" do
+      listings = [
+        listing("l1", %{
+          is_canonical: true,
+          features: %{"shadow_geography_v2" => %{"display" => "Nowhere"}}
+        })
+      ]
+
+      presenter = GroupPresenter.from_group(group(), listings)
+
+      assert [%{shadow_geography: nil}] = presenter.listings
+    end
+  end
+
   describe "floor and total_floors" do
     test "uses the canonical listing's floor and total_floors when present" do
       listings = [

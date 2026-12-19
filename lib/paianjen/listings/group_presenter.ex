@@ -132,9 +132,25 @@ defmodule Paianjen.Listings.GroupPresenter do
       balcony_surface: l.balcony_surface,
       parking_price: l.parking_price,
       published_date: l.first_seen_at,
-      delisted_date: l.delisted_date
+      delisted_date: l.delisted_date,
+      # Shadow geography v2 pin summary, exported by little-spider inside
+      # the existing features JSONB map (no schema migration for v0).
+      shadow_geography: shadow_geography(l)
     }
   end
+
+  defp shadow_geography(%Listing{features: features}) when is_map(features) do
+    case Map.get(features, "shadow_geography_v2") do
+      %{"centroid_lat" => lat, "centroid_lon" => lon} = pin
+      when is_number(lat) and is_number(lon) ->
+        pin
+
+      _ ->
+        nil
+    end
+  end
+
+  defp shadow_geography(_), do: nil
 
   defp days_since(nil), do: 0
 
