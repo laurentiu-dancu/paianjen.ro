@@ -331,6 +331,40 @@ defmodule PaianjenWeb.ListingLive.Show do
           <% end %>
         </div>
 
+        <%!-- Shadow geography v2 map (v0: one centroid + radius68 circle
+              per member listing; no group aggregation yet) --%>
+        <% shadow_pins = shadow_pins(@group) %>
+        <%= if shadow_pins != [] do %>
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-3 md:p-8 mb-6 md:mb-8">
+            <h2 class="text-lg md:text-xl text-slate-900 mb-1">Localizare estimată (shadow v2)</h2>
+            <p class="text-sm text-slate-500 mb-4">
+              Fiecare cerc este estimarea pentru o listare din grup: punctul este centrul zonei
+              probabile, iar cercul arată raza în care se află ~68% din probabilitate.
+              Nu este adresa clădirii. Listările dezlistate sunt gri.
+            </p>
+            <div
+              id="shadow-geography-map"
+              phx-hook="ShadowGeographyMap"
+              data-pins={Jason.encode!(shadow_pins)}
+              class="relative w-full h-[320px] md:h-[420px] rounded-xl overflow-hidden bg-slate-100 border border-slate-200"
+              role="img"
+              aria-label="Hartă cu cercurile de incertitudine shadow v2 pentru listările grupului"
+            >
+            </div>
+            <ul class="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
+              <%= for pin <- shadow_pins do %>
+                <li class={if pin.delisted, do: "text-slate-400", else: ""}>
+                  <span class="font-medium text-slate-700"><%= pin.source %></span>
+                  <%= if pin.display, do: " · #{pin.display}" %>
+                  <%= if pin.radius68_km, do: " · rază #{format_km(pin.radius68_km)} km" %>
+                  <%= if pin.abstained, do: " · abstained" %>
+                  <%= if pin.delisted, do: " · dezlistat" %>
+                </li>
+              <% end %>
+            </ul>
+          </div>
+        <% end %>
+
         <%!-- Individual Listings --%>
         <%
           sorted_listings = @group.listings
@@ -516,6 +550,39 @@ defmodule PaianjenWeb.ListingLive.Show do
     </div>
     """
   end
+
+  # One map pin per member listing that carries a shadow-v2 centroid.
+  # Active listings first; capped so a broken mega-group cannot flood the map.
+  defp shadow_pins(group) do
+    group.listings
+    |> Enum.filter(& &1[:shadow_geography])
+    |> Enum.sort_by(fn l -> if l.delisted_date, do: 1, else: 0 end)
+    |> Enum.take(100)
+    |> Enum.map(fn l ->
+      pin = l.shadow_geography
+
+      %{
+        source: l.source,
+        title: l.title,
+        display: pin["display"],
+        lat: pin["centroid_lat"],
+        lon: pin["centroid_lon"],
+        radius68_km: pin["radius68_km"],
+        spread_km: pin["spread_km"],
+        abstained: pin["abstained"] == true,
+        delisted: not is_nil(l.delisted_date)
+      }
+    end)
+  end
+
+  defp format_km(km) when is_number(km) do
+    (km * 1.0)
+    |> Float.round(2)
+    |> :erlang.float_to_binary(decimals: 2)
+    |> String.replace(".", ",")
+  end
+
+  defp format_km(_), do: "?"
 
   defp spider_web(assigns) do
     ~H"""
